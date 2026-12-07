@@ -38,7 +38,7 @@ button{border:0}
 .hero-title h1{font:800 clamp(30px,9.25vw,45px)/1.04 "Songti SC","Noto Serif CJK SC","STSong",serif;letter-spacing:.055em;margin:0;color:#3e3123}
 .setup{padding:13px 14px 9px;flex:1}
 .setup-row,.section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 9px}
-.setup-row h2,.section-head h2{font:700 17px/1.2 "Songti SC","Noto Serif CJK SC",serif;letter-spacing:.08em;margin:0}
+.setup-row h2,.section-head h2,.ai-config h2{font:700 17px/1.2 "Songti SC","Noto Serif CJK SC",serif;letter-spacing:.08em;margin:0}
 .section-head small,.setup-row small{font-size:11px;color:var(--mute)}
 .segment{display:flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:9px;background:#efe2ca}
 .segment button{min-height:39px;min-width:46px;padding:4px 9px;border-radius:6px;background:transparent;color:#604d38;font-size:12px;font-weight:750}
@@ -53,11 +53,12 @@ button{border:0}
 .hero-detail .facts{flex:none;color:var(--gold);font-size:11px;white-space:nowrap}
 .hero-detail .passive{color:var(--mute);font-size:11px;line-height:1.5}
 .hero-detail strong{color:var(--ink)}
-.ai-config{margin-top:7px}
-.ai-config summary{padding:6px 3px;color:var(--mute);font-size:12px;min-height:35px;cursor:pointer}
+.ai-config{margin-top:12px}
+.ai-config h2{margin-bottom:6px}
 .ai-choices{display:flex;gap:7px;padding-bottom:4px}
-.ai-choices label{flex:1;min-width:0;font-size:10px;color:var(--mute)}
+.ai-choices label{display:grid;gap:3px;flex:1;min-width:0;font-size:12px;color:var(--mute)}
 .ai-choices select,.debug-select{width:100%;height:38px;background:#fff9ec;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:0 5px}
+.ai-choices select{height:44px;font-size:16px}
 .lobby-footer{position:sticky;bottom:0;z-index:3;display:grid;grid-template-columns:94px 1fr;gap:8px;background:#faf1e1f7;border-top:1px solid var(--line);padding:9px 14px max(10px,env(safe-area-inset-bottom));box-shadow:0 -5px 14px #71513914}
 .main-btn,.quiet,.warn{min-height:43px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:6px 12px;font-weight:750;border-radius:8px;border:1px solid transparent;white-space:nowrap}
 .main-btn{color:#fffbeb;background:linear-gradient(#607452,#4b6044);border-color:#465840;box-shadow:inset 0 1px #fff9d233,0 2px 5px #5c5c3b32}
@@ -423,7 +424,10 @@ button{border:0}
       <div class="section-head"><h2>选择角色</h2><small id="setup-format"></small></div>
       <div class="hero-grid" id="hero-options"></div>
       <div class="hero-detail" id="hero-detail"></div>
-      <details class="ai-config" id="ai-config"><summary>指定 AI 角色</summary><div class="ai-choices" id="ai-options"></div></details>
+      <section class="ai-config" id="ai-config" aria-labelledby="ai-config-title">
+        <h2 id="ai-config-title">指定 AI 角色</h2>
+        <div class="ai-choices" id="ai-options"></div>
+      </section>
     </div>
     <footer class="lobby-footer"><button id="view-deck" class="quiet">查看牌组</button><button id="start" class="main-btn big-start">开始乱斗 <span aria-hidden="true">✦</span></button></footer>
   </section>
@@ -580,7 +584,7 @@ class Battle {
     this.rng = options.rng || Math.random;
     this.visual = options.visual || (() => {});
     this.ask = options.ask || (() => null);
-    if (!RULES.players.includes(ids.length) || new Set(ids).size !== ids.length || ids.some(id => !HEROES[id])) {
+    if (!RULES.players.includes(ids.length) || ids.some(id => !HEROES[id])) {
       throw Error('对局人数或角色无效');
     }
     this.active = -1;
@@ -2158,22 +2162,26 @@ function chooseSetup() {
   const hero = HEROES[model.hero];
   $('hero-detail').innerHTML = `<div class="facts">♥ ${hero.hp} 生命<br>▤ ${hero.total} 张牌</div>
     <div class="passive"><strong>${hero.passive || hero.name}</strong><br>${hero.passiveText || '查看牌组，了解普通牌与专属技能。'}</div>`;
+  const heroes = Object.values(HEROES);
   $('ai-options').innerHTML = Array.from({length:model.count-1},(_,i) => {
     const active = model.opponents[i] || '';
-    const taken = model.opponents.slice(0,model.count-1).filter((_,j) => j !== i);
-    const heroes = Object.values(HEROES).filter(h => h.id !== model.hero && !taken.includes(h.id));
     return `<label>AI ${i+1}<select data-ai="${i}"><option value="">随机</option>${heroes.map(h =>
       `<option value="${h.id}" ${active === h.id ? 'selected' : ''}>${h.name}</option>`).join('')}</select></label>`;
   }).join('');
 }
 function gameIds() {
   const pinned = model.opponents.slice(0,model.count-1);
+  // 随机座位从剩余角色中无放回抽取，手动指定可以重复。
   const available = Object.keys(HEROES).filter(id => id !== model.hero && !pinned.includes(id));
   return [model.hero,...Array.from({length:model.count-1},(_,i) => pinned[i]
     || available.splice(Math.floor(Math.random()*available.length),1)[0])];
 }
 function portrait(hero) {
   return `<span class="portrait" data-portrait="${hero.id}" style="--hero:${hero.color}" aria-hidden="true"></span>`;
+}
+function seatLabel(game,p) {
+  const repeated = game.players.some(other => other !== p && other.hero === p.hero);
+  return repeated ? p.hero.name+' · '+(p.seat === 0 ? '你' : 'AI '+p.seat) : p.hero.name;
 }
 function cardEffects(def,combo,{catalog = false,copy = false} = {}) {
   const chip = (kind,icon,value,label) =>
@@ -2200,12 +2208,11 @@ function cardFace(card,options = {}) {
   const { button = false, picked = false, disabled = false, combo = false, catalog = false } = options;
   const node = button ? 'button' : 'div';
   const flag = def.action ? '<span class="card-flag"><span class="flag-symbol" aria-hidden="true">↻</span> 动作</span>'
-    : def.combo ? `<span class="card-flag ${combo ? 'combo-live' : ''}"><span class="flag-symbol" aria-hidden="true">✦</span> 连击</span>`
-    : def.skill ? '<span class="card-flag">专属</span>' : '';
+    : def.combo ? `<span class="card-flag ${combo ? 'combo-live' : ''}"><span class="flag-symbol" aria-hidden="true">✦</span> 连击</span>` : '';
   return `<${node} class="game-card ${def.type} ${picked ? 'picked' : ''} ${disabled ? 'unusable' : ''}"
     ${button ? `type="button" aria-label="${esc(def.title+' · '+def.text)}" aria-pressed="${picked}"` : ''}
     ${card.uid ? `data-card="${card.uid}"` : ''}>
-    <span class="card-meta"><span>${TYPES[def.type]}</span>${flag}</span>
+    <span class="card-meta"><span>${def.skill ? '技能' : TYPES[def.type]}</span>${flag}</span>
     <span class="card-art" data-art-deck="${sheet}" data-art-card="${def.key}" style="--art-x:${x}%;--art-y:${y}%" aria-hidden="true"></span>
     <b>${def.title}</b><span class="card-summary ${combo && def.combo ? 'combo-power' : ''}">${cardEffects(def,combo && def.combo,{catalog,copy:card.copy})}</span>
   </${node}>`;
@@ -2261,7 +2268,7 @@ function opponentPanel(game,p) {
     `<i class="back-slot" data-card="${card.uid}" style="--column:${Math.floor(i/cardsPerColumn)};--row:${i%cardsPerColumn}"></i>`).join('');
   return `<article class="foe ${game.actor === p ? 'active-seat' : ''} ${p.alive ? '' : 'dead'} ${allowed ? 'targetable' : ''} ${target ? 'targeted' : ''}"
       style="--hero:${p.hero.color}" data-seat="${p.seat}">
-    <button type="button" class="seat-button" data-pick-seat="${p.seat}" aria-label="${p.hero.name}，生命 ${p.hp}，护甲 ${p.armor}，手牌 ${count}${allowed ? '，可选为目标' : ''}">
+    <button type="button" class="seat-button" data-pick-seat="${p.seat}" aria-label="${seatLabel(game,p)}，生命 ${p.hp}，护甲 ${p.armor}，手牌 ${count}${allowed ? '，可选为目标' : ''}">
       ${target ? `<span class="target-bubble">${index+1}</span>` : ''}
       <span class="seat-id">
         <span class="seat-visual">${portrait(p.hero)}
@@ -2367,8 +2374,8 @@ function render(game = model.game) {
   $('own-deck').firstElementChild.textContent = p.deck.length;
   $('own-discard').firstElementChild.textContent = p.discard.length;
   $('turn-message').textContent = game.phase === 'finished'
-    ? (game.winner ? game.winner.hero.name+' 获胜' : '平局')
-    : game.actor ? (game.actor === p && !model.autoplay ? '你的回合' : game.actor.hero.name+' 的回合') : '正在发牌';
+    ? (game.winner ? seatLabel(game,game.winner)+' 获胜' : '平局')
+    : game.actor ? (game.actor === p && !model.autoplay ? '你的回合' : seatLabel(game,game.actor)+' 的回合') : '正在发牌';
   const latest = game.logs[game.logs.length-1];
   $('feed').innerHTML = '<small>战况 <span aria-hidden="true">›</span></small>'
     +(latest ? '<span>'+esc(latest.message)+'</span>' : '<span>等待发牌</span>');
@@ -2791,7 +2798,7 @@ function renderSheet() {
       const targets = options.targets.filter(p => !pending.targets.includes(p));
       content = options.count && !options.confused
         ? `<p>${pending.targets.length ? '再选一名对手' : '选择出牌目标'}</p><div class="sheet-list">${targets.map(p =>
-          `<button type="button" class="sheet-option" data-play-target="${p.seat}"><strong>${p.hero.name}</strong></button>`).join('')}</div>`
+          `<button type="button" class="sheet-option" data-play-target="${p.seat}"><strong>${seatLabel(game,p)}</strong></button>`).join('')}</div>`
         : '<button type="button" class="main-btn" data-play-target="">打出这张牌</button>';
       break;
     }
@@ -2814,7 +2821,7 @@ function renderSheet() {
       content = '<div class="sheet-list">'+model.follow.request.items.map(({card,source}) => {
         const name = esc(CARDS[card.key].title);
         return `<button type="button" class="sheet-option copy-option" data-copy-skill="${card.uid}"
-          aria-label="${name}，来自${esc(source.hero.name)}">${portrait(source.hero)}<strong>${name}</strong></button>`;
+          aria-label="${name}，来自${esc(seatLabel(game,source))}">${portrait(source.hero)}<strong>${name}</strong></button>`;
       }).join('')+'</div>';
       break;
     case 'debug':
@@ -2822,7 +2829,7 @@ function renderSheet() {
     case 'victory': {
       const p = game.winner;
       title = '对局结果';
-      content = `<div class="victory">${p ? portrait(p.hero) : ''}<h3>${p ? p.hero.name+' 获胜' : '平局'}</h3>
+      content = `<div class="victory">${p ? portrait(p.hero) : ''}<h3>${p ? seatLabel(game,p)+' 获胜' : '平局'}</h3>
         <div>第 ${game.endedRound} 轮结束 · 首位淘汰第 ${game.firstEliminationRound} 轮</div>
         <small>${game.players.length} 人</small>
         <div class="sheet-group"><button class="main-btn" data-sheet-action="restart">再来一局</button>
@@ -3180,7 +3187,6 @@ $('hero-options').addEventListener('click',event => {
   const button = event.target.closest('[data-hero]');
   if (!button) return;
   model.hero = button.dataset.hero;
-  model.opponents = model.opponents.map(id => id === model.hero ? '' : id);
   chooseSetup();
   $('hero-options').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
 });
@@ -3188,7 +3194,6 @@ $('ai-options').addEventListener('change',event => {
   const {ai} = event.target.dataset;
   if (ai === undefined) return;
   model.opponents[Number(ai)] = event.target.value;
-  chooseSetup();
 });
 $('start').addEventListener('click',() => resetMatch(gameIds()));
 $('view-deck').addEventListener('click',() => showSheet('catalog'));
@@ -3257,7 +3262,7 @@ function startHandDrag(gesture,event) {
   const picked = model.pending?.card === card ? model.pending.targets : [];
   if (model.pending?.card !== card) cleared();
   const lanes = directed ? opponents.map(target => ({
-    target, label:target.hero.name, taken:picked.includes(target),
+    target, label:seatLabel(game,target), taken:picked.includes(target),
     available:options.targets.includes(target) && !picked.includes(target)
   })) : [{
     target:null, label:options.fallback ? '松手 · 备用抽牌' : options.confused ||
